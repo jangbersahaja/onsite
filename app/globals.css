@@ -7918,7 +7918,8 @@ small,
   .team-view-tab {
     min-height: 44px;
   }
-  .team-directory > .team-directory-row {
+  .team-directory > .team-directory-row,
+  .team-directory > .team-directory-group {
     display: none;
   }
   .team-directory > .team-mobile-list {
