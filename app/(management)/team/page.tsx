@@ -6,7 +6,7 @@ import { ModalDialog } from "@/app/_components/modal-dialog";
 import Image from "next/image";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 type TeamMember = {
   userId: string;
@@ -679,6 +679,35 @@ export default function TeamPage() {
         ].some((value) => value.toLowerCase().includes(peopleSearchTerm));
       })
     : visiblePeople;
+  const outletPeopleByName = new Map<string, TeamPerson[]>();
+  for (const person of filteredPeople) {
+    if (person.canAccessBackoffice) continue;
+    const outletName = person.assignments[0]?.outletName ?? "No outlet";
+    const group = outletPeopleByName.get(outletName);
+    if (group) group.push(person);
+    else outletPeopleByName.set(outletName, [person]);
+  }
+  const backofficePeople = filteredPeople.filter(
+    (person) => person.canAccessBackoffice,
+  );
+  const groupedPeople = [
+    ...(backofficePeople.length
+      ? [
+          {
+            key: "backoffice",
+            label: "Backoffice users",
+            people: backofficePeople,
+          },
+        ]
+      : []),
+    ...Array.from(outletPeopleByName.entries())
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([outletName, people]) => ({
+        key: `outlet-${outletName}`,
+        label: outletName,
+        people,
+      })),
+  ];
   const resetPerson = visiblePeople.find(
     (person) => person.userId === resetUserId,
   );
@@ -999,89 +1028,98 @@ export default function TeamPage() {
           </label>
           <div className="team-directory" aria-label="Team people">
             <div className="team-mobile-list" aria-label="Mobile team people">
-              {filteredPeople.map((person) => (
-                <article className="team-mobile-person" key={person.userId}>
-                  <div className="team-mobile-person-main">
-                    <TeamAvatar
-                      name={person.name}
-                      photoUrl={person.profilePhotoUrl}
-                    />
-                    <div className="team-mobile-person-text">
-                      <strong>{person.name}</strong>
-                      <small>{person.email}</small>
-                      <span>
-                        {person.assignments
-                          .map((assignment) => assignment.outletName)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                    {(person.canReset ||
-                      person.canManageAccess ||
-                      person.pendingDevice ||
-                      person.activeDevices.length > 0) && (
-                      <TeamCardMenuButton
-                        name={person.name}
-                        onOpen={() => setOpenActionMenu(person.userId)}
-                      />
-                    )}
-                  </div>
-                  <div className="team-mobile-person-meta">
-                    <div className="team-mobile-access">
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={person.canAccessClock}
-                          disabled={
-                            !person.canManageAccess ||
-                            permissionUserId === person.userId ||
-                            (person.canAccessClock &&
-                              !person.canAccessBackoffice)
-                          }
-                          onChange={(event) =>
-                            void handleAccessChange(
-                              person,
-                              "canAccessClock",
-                              event.target.checked,
-                            )
-                          }
+              {groupedPeople.map((section) => (
+                <Fragment key={section.key}>
+                  <h3 className="team-directory-group">
+                    {section.label}
+                    <span>{section.people.length}</span>
+                  </h3>
+                  {section.people.map((person) => (
+                    <article className="team-mobile-person" key={person.userId}>
+                      <div className="team-mobile-person-main">
+                        <TeamAvatar
+                          name={person.name}
+                          photoUrl={person.profilePhotoUrl}
                         />
-                        Clock
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={person.canAccessBackoffice}
-                          disabled={
-                            !person.canManageAccess ||
-                            permissionUserId === person.userId ||
-                            (person.canAccessBackoffice &&
-                              !person.canAccessClock)
-                          }
-                          onChange={(event) =>
-                            void handleAccessChange(
-                              person,
-                              "canAccessBackoffice",
-                              event.target.checked,
-                            )
-                          }
-                        />
-                        Backoffice
-                      </label>
-                    </div>
-                    <div className="team-mobile-device">
-                      <strong>{deviceStatusLabel(person)}</strong>
-                      {person.pendingDevice ? (
-                        <small>
-                          {person.pendingDevice.deviceName ?? "Unknown device"}
-                        </small>
-                      ) : person.activeDevices[0]?.approvedAt ? (
-                        <small>
-                          {formatExpiry(person.activeDevices[0].approvedAt)}
-                        </small>
-                      ) : null}
-                    </div>
-                  </div>
-                </article>
+                        <div className="team-mobile-person-text">
+                          <strong>{person.name}</strong>
+                          <small>{person.email}</small>
+                          <span>
+                            {person.assignments
+                              .map((assignment) => assignment.outletName)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                        {(person.canReset ||
+                          person.canManageAccess ||
+                          person.pendingDevice ||
+                          person.activeDevices.length > 0) && (
+                          <TeamCardMenuButton
+                            name={person.name}
+                            onOpen={() => setOpenActionMenu(person.userId)}
+                          />
+                        )}
+                      </div>
+                      <div className="team-mobile-person-meta">
+                        <div className="team-mobile-access">
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={person.canAccessClock}
+                              disabled={
+                                !person.canManageAccess ||
+                                permissionUserId === person.userId ||
+                                (person.canAccessClock &&
+                                  !person.canAccessBackoffice)
+                              }
+                              onChange={(event) =>
+                                void handleAccessChange(
+                                  person,
+                                  "canAccessClock",
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                            Clock
+                          </label>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={person.canAccessBackoffice}
+                              disabled={
+                                !person.canManageAccess ||
+                                permissionUserId === person.userId ||
+                                (person.canAccessBackoffice &&
+                                  !person.canAccessClock)
+                              }
+                              onChange={(event) =>
+                                void handleAccessChange(
+                                  person,
+                                  "canAccessBackoffice",
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                            Backoffice
+                          </label>
+                        </div>
+                        <div className="team-mobile-device">
+                          <strong>{deviceStatusLabel(person)}</strong>
+                          {person.pendingDevice ? (
+                            <small>
+                              {person.pendingDevice.deviceName ??
+                                "Unknown device"}
+                            </small>
+                          ) : person.activeDevices[0]?.approvedAt ? (
+                            <small>
+                              {formatExpiry(person.activeDevices[0].approvedAt)}
+                            </small>
+                          ) : null}
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </Fragment>
               ))}
               {!filteredPeople.length && (
                 <p className="team-directory-empty">
@@ -1091,131 +1129,142 @@ export default function TeamPage() {
                 </p>
               )}
             </div>
-            {filteredPeople.map((person) => (
-              <article className="team-directory-row" key={person.userId}>
-                <div className="team-directory-person">
-                  <TeamAvatar
-                    name={person.name}
-                    photoUrl={person.profilePhotoUrl}
-                  />
-                  <div className="team-directory-person-text">
-                    <strong>{person.name}</strong>
-                    <small>{person.email}</small>
-                    <span>Staff code: {person.staffCode ?? "Not set"}</span>
-                  </div>
-                </div>
-
-                <div className="team-directory-access">
-                  <span className="team-directory-label">Outlets</span>
-                  <div className="team-directory-outlets">
-                    {person.assignments.map((assignment) => (
-                      <span key={assignment.outletId}>
-                        {assignment.outletName}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="team-directory-apps">
-                  <span className="team-directory-label">App access</span>
-                  <div className="team-permission-options">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={person.canAccessClock}
-                        disabled={
-                          !person.canManageAccess ||
-                          permissionUserId === person.userId ||
-                          (person.canAccessClock && !person.canAccessBackoffice)
-                        }
-                        onChange={(event) =>
-                          void handleAccessChange(
-                            person,
-                            "canAccessClock",
-                            event.target.checked,
-                          )
-                        }
+            {groupedPeople.map((section) => (
+              <Fragment key={section.key}>
+                <h3 className="team-directory-group">
+                  {section.label}
+                  <span>{section.people.length}</span>
+                </h3>
+                {section.people.map((person) => (
+                  <article className="team-directory-row" key={person.userId}>
+                    <div className="team-directory-person">
+                      <TeamAvatar
+                        name={person.name}
+                        photoUrl={person.profilePhotoUrl}
                       />
-                      Clock
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={person.canAccessBackoffice}
-                        disabled={
-                          !person.canManageAccess ||
-                          permissionUserId === person.userId ||
-                          (person.canAccessBackoffice && !person.canAccessClock)
-                        }
-                        onChange={(event) =>
-                          void handleAccessChange(
-                            person,
-                            "canAccessBackoffice",
-                            event.target.checked,
-                          )
-                        }
-                      />
-                      Backoffice
-                    </label>
-                  </div>
-                </div>
+                      <div className="team-directory-person-text">
+                        <strong>{person.name}</strong>
+                        <small>{person.email}</small>
+                        <span>Staff code: {person.staffCode ?? "Not set"}</span>
+                      </div>
+                    </div>
 
-                <div className="team-directory-device">
-                  <span className="team-directory-label">Device</span>
-                  <div className="team-directory-device-status">
-                    <strong>{deviceStatusLabel(person)}</strong>
-                    {person.pendingDevice ? (
-                      <small>
-                        {person.pendingDevice.deviceName ?? "Unknown device"}
-                        {" · "}
-                        {formatExpiry(person.pendingDevice.createdAt)}
-                      </small>
-                    ) : person.activeDevices[0]?.approvedAt ? (
-                      <small>
-                        {formatExpiry(person.activeDevices[0].approvedAt)}
-                      </small>
-                    ) : null}
-                  </div>
-                </div>
+                    <div className="team-directory-access">
+                      <span className="team-directory-label">Outlets</span>
+                      <div className="team-directory-outlets">
+                        {person.assignments.map((assignment) => (
+                          <span key={assignment.outletId}>
+                            {assignment.outletName}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
 
-                <div className="team-directory-actions">
-                  {(person.canReset ||
-                    person.canManageAccess ||
-                    person.pendingDevice ||
-                    person.activeDevices.length > 0) && (
-                    <TeamCardMenuButton
-                      name={person.name}
-                      onOpen={() => setOpenActionMenu(person.userId)}
-                    />
-                  )}
-                  {person.canReset && (
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      type="button"
-                      onClick={() => setResetUserId(person.userId)}
-                    >
-                      Reset password
-                    </button>
-                  )}
-                  {person.canManageAccess && (
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      type="button"
-                      onClick={() => openStaffCodeDialog(person)}
-                    >
-                      Staff code
-                    </button>
-                  )}
-                  {person.pendingDevice && (
-                    <Link
-                      className="btn btn-secondary btn-sm"
-                      href="/corrections/review"
-                    >
-                      Review request
-                    </Link>
-                  )}
-                </div>
-              </article>
+                    <div className="team-directory-apps">
+                      <span className="team-directory-label">App access</span>
+                      <div className="team-permission-options">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={person.canAccessClock}
+                            disabled={
+                              !person.canManageAccess ||
+                              permissionUserId === person.userId ||
+                              (person.canAccessClock &&
+                                !person.canAccessBackoffice)
+                            }
+                            onChange={(event) =>
+                              void handleAccessChange(
+                                person,
+                                "canAccessClock",
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          Clock
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={person.canAccessBackoffice}
+                            disabled={
+                              !person.canManageAccess ||
+                              permissionUserId === person.userId ||
+                              (person.canAccessBackoffice &&
+                                !person.canAccessClock)
+                            }
+                            onChange={(event) =>
+                              void handleAccessChange(
+                                person,
+                                "canAccessBackoffice",
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          Backoffice
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="team-directory-device">
+                      <span className="team-directory-label">Device</span>
+                      <div className="team-directory-device-status">
+                        <strong>{deviceStatusLabel(person)}</strong>
+                        {person.pendingDevice ? (
+                          <small>
+                            {person.pendingDevice.deviceName ??
+                              "Unknown device"}
+                            {" · "}
+                            {formatExpiry(person.pendingDevice.createdAt)}
+                          </small>
+                        ) : person.activeDevices[0]?.approvedAt ? (
+                          <small>
+                            {formatExpiry(person.activeDevices[0].approvedAt)}
+                          </small>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="team-directory-actions">
+                      {(person.canReset ||
+                        person.canManageAccess ||
+                        person.pendingDevice ||
+                        person.activeDevices.length > 0) && (
+                        <TeamCardMenuButton
+                          name={person.name}
+                          onOpen={() => setOpenActionMenu(person.userId)}
+                        />
+                      )}
+                      {person.canReset && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          type="button"
+                          onClick={() => setResetUserId(person.userId)}
+                        >
+                          Reset password
+                        </button>
+                      )}
+                      {person.canManageAccess && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          type="button"
+                          onClick={() => openStaffCodeDialog(person)}
+                        >
+                          Staff code
+                        </button>
+                      )}
+                      {person.pendingDevice && (
+                        <Link
+                          className="btn btn-secondary btn-sm"
+                          href="/corrections/review"
+                        >
+                          Review request
+                        </Link>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </Fragment>
             ))}
             {!filteredPeople.length && (
               <p className="team-directory-empty">
