@@ -49,6 +49,7 @@ export const AUDIT_ACTIONS = [
   "staff_device_pin_set",
   "staff_device_pin_removed",
   "team_member_app_access_updated",
+  "team_member_employment_updated",
   "password_reset_link_issued",
   "staff_code_updated",
   "timesheet_import",
@@ -182,6 +183,8 @@ const describers: Record<AuditAction, (parts: DescriptionParts) => string> = {
   staff_device_pin_removed: ({ actor }) => `${actor} removed a device PIN`,
   team_member_app_access_updated: ({ actor }) =>
     `${actor} updated team app access`,
+  team_member_employment_updated: ({ actor }) =>
+    `${actor} updated team employment status`,
   password_reset_link_issued: ({ actor, target }) =>
     `${actor} issued a password reset link${target ? ` for ${target}` : ""}`,
   staff_code_updated: ({ actor, target }) =>

@@ -8,6 +8,8 @@ export const idErrors: typeof enErrors = {
   invalid_credentials: "Nama pengguna/email atau kata sandi tidak dikenali.",
   pending_approval:
     "Akun Anda menunggu persetujuan admin. Silakan hubungi manajer/supervisor Anda untuk menyetujui pendaftaran.",
+  employment_inactive:
+    "Akun Anda saat ini tidak aktif atau sedang cuti. Silakan hubungi manajer/supervisor Anda.",
   pin_not_recognized: "Masuk dengan PIN tidak dikenali untuk peramban ini.",
   password_mismatch: "Kata sandi tidak cocok.",
   photo_required: "Foto profil diperlukan.",

@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { outletCalendarDate } from "@/lib/dashboard-data";
 import { getDb } from "@/lib/db";
+import { employmentAccessCondition } from "@/lib/employment-status";
 import {
   formatOutletDateTime,
   outletDateTimeToISOString,
@@ -152,6 +153,7 @@ export async function getOutletStaff(executor: Executor, outletId: string) {
         eq(outletMemberships.isActive, true),
         eq(user.canAccessClock, true),
         eq(user.approvalStatus, "approved"),
+        employmentAccessCondition(),
       ),
     )
     .orderBy(user.name);

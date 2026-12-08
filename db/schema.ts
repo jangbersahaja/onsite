@@ -3,6 +3,7 @@ import {
   AnyPgColumn,
   boolean,
   check,
+  date,
   doublePrecision,
   index,
   integer,
@@ -42,6 +43,11 @@ export const userApprovalStatusEnum = pgEnum("user_approval_status", [
   "pending",
   "approved",
 ]);
+export const userEmploymentStatusEnum = pgEnum("user_employment_status", [
+  "active",
+  "on_leave",
+  "inactive",
+]);
 export const userLocaleEnum = pgEnum("user_locale", ["en", "ms", "id"]);
 export const scheduledShiftStatusEnum = pgEnum("scheduled_shift_status", [
   "draft",
@@ -64,6 +70,11 @@ export const user = pgTable(
     canAccessBackoffice: boolean("can_access_backoffice")
       .notNull()
       .default(false),
+    // "on_leave" suspends access until the day after leaveEndsOn.
+    employmentStatus: userEmploymentStatusEnum("employment_status")
+      .notNull()
+      .default("active"),
+    leaveEndsOn: date("leave_ends_on", { mode: "string" }),
     // Null until the user picks a language (shows the one-time prompt).
     locale: userLocaleEnum("locale"),
     approvalStatus: userApprovalStatusEnum("approval_status")

@@ -6,6 +6,8 @@ export const enErrors = {
   invalid_credentials: "Username/email or password was not recognized.",
   pending_approval:
     "Your account is waiting for admin approval. Please contact your manager/supervisor to approve for registration.",
+  employment_inactive:
+    "Your account is currently inactive or on leave. Please contact your manager/supervisor.",
   pin_not_recognized: "PIN sign-in was not recognized for this browser.",
   password_mismatch: "The passwords do not match.",
   photo_required: "A profile photo is required.",

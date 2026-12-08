@@ -3,13 +3,19 @@ import {
   outlets,
   staffDeviceEnrollments,
   user,
+  workSessions,
 } from "@/db/schema";
 import { hasServerConfiguration } from "@/lib/app-config";
 import { getAuth } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import {
+  effectiveEmploymentStatus,
+  employmentToday,
+  isClockInStale,
+} from "@/lib/employment-rules";
 import { getStoreHubLinkSummaries } from "@/lib/storehub-connections";
 import { canManageTargetAccess, getTeamAccess } from "@/lib/team-access";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 function unavailable() {
   return Response.json(
@@ -58,6 +64,8 @@ export async function GET(request: Request) {
             accountType: user.accountType,
             canAccessClock: user.canAccessClock,
             canAccessBackoffice: user.canAccessBackoffice,
+            employmentStatus: user.employmentStatus,
+            leaveEndsOn: user.leaveEndsOn,
             profilePhotoPath: user.profilePhotoPath,
             outletId: outlets.id,
             outletName: outlets.name,
@@ -137,6 +145,25 @@ export async function GET(request: Request) {
           )
       : [];
 
+    const lastClockIns = staffUserIds.length
+      ? await db
+          .select({
+            userId: workSessions.userId,
+            lastClockInAt:
+              sql<Date | null>`max(${workSessions.clockInAt})`.mapWith(
+                workSessions.clockInAt,
+              ),
+          })
+          .from(workSessions)
+          .where(inArray(workSessions.userId, staffUserIds))
+          .groupBy(workSessions.userId)
+      : [];
+    const lastClockInByUser = new Map(
+      lastClockIns.map((row) => [row.userId, row.lastClockInAt]),
+    );
+    const today = employmentToday();
+    const now = new Date();
+
     const actor = {
       id: session.user.id,
       isSuperAdmin: access.isSuperAdmin,
@@ -163,9 +190,24 @@ export async function GET(request: Request) {
           },
           true,
         );
-        const { profilePhotoPath, ...publicMember } = member;
+        const {
+          profilePhotoPath,
+          employmentStatus,
+          leaveEndsOn,
+          ...publicMember
+        } = member;
+        const lastClockInAt = lastClockInByUser.get(member.userId) ?? null;
         return {
           ...publicMember,
+          employmentStatus: effectiveEmploymentStatus(
+            { employmentStatus, leaveEndsOn },
+            today,
+          ),
+          leaveEndsOn,
+          lastClockInAt: lastClockInAt?.toISOString() ?? null,
+          clockInStale: member.canAccessClock
+            ? isClockInStale(lastClockInAt, now)
+            : false,
           profilePhotoUrl: profilePhotoPath
             ? `/api/profile-photos/${encodeURIComponent(member.userId)}`
             : null,

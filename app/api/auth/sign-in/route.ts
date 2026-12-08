@@ -3,6 +3,7 @@ import { hasServerConfiguration } from "@/lib/app-config";
 import { recordAudit } from "@/lib/audit";
 import { createSession, sessionCookie } from "@/lib/auth-instance";
 import { getDb } from "@/lib/db";
+import { hasEmploymentAccess } from "@/lib/employment-rules";
 import { localeCookie } from "@/lib/i18n/config";
 import { verifyPassword } from "@/lib/password";
 import { eq, sql } from "drizzle-orm";
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
       canAccessClock: user.canAccessClock,
       canAccessBackoffice: user.canAccessBackoffice,
       approvalStatus: user.approvalStatus,
+      employmentStatus: user.employmentStatus,
+      leaveEndsOn: user.leaveEndsOn,
       locale: user.locale,
     })
     .from(user)
@@ -135,6 +138,17 @@ export async function POST(request: Request) {
         error:
           "Your account is waiting for admin approval. Please contact your manager/supervisor to approve for registration.",
         code: "pending_approval",
+      },
+      { status: 403 },
+    );
+  }
+
+  if (!hasEmploymentAccess(account)) {
+    return Response.json(
+      {
+        error:
+          "Your account is currently inactive or on leave. Please contact your manager/supervisor.",
+        code: "employment_inactive",
       },
       { status: 403 },
     );

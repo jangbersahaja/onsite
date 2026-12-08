@@ -9,6 +9,7 @@ import { hasServerConfiguration } from "@/lib/app-config";
 import { recordAudit } from "@/lib/audit";
 import { addCalendarDays } from "@/lib/dashboard-data";
 import { getDb } from "@/lib/db";
+import { employmentAccessCondition } from "@/lib/employment-status";
 import {
   csvCell,
   formatOutletTimestamp,
@@ -437,6 +438,7 @@ export async function GET(request: Request) {
           eq(outlets.isActive, true),
           eq(user.canAccessClock, true),
           eq(user.approvalStatus, "approved"),
+          employmentAccessCondition(),
         ),
       )
       .orderBy(user.name);

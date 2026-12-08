@@ -8,6 +8,8 @@ export const msErrors: typeof enErrors = {
   invalid_credentials: "Nama pengguna/e-mel atau kata laluan tidak dikenali.",
   pending_approval:
     "Akaun anda sedang menunggu kelulusan admin. Sila hubungi penyelia/pengurus anda untuk meluluskan pendaftaran.",
+  employment_inactive:
+    "Akaun anda sedang tidak aktif atau dalam cuti. Sila hubungi penyelia/pengurus anda.",
   pin_not_recognized: "Log masuk PIN tidak dikenali untuk peranti ini.",
   password_mismatch: "Kata laluan tidak sepadan.",
   photo_required: "Foto profil diperlukan.",

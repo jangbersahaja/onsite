@@ -1,14 +1,14 @@
-import { outletMemberships, user } from "@/db/schema";
+import { user } from "@/db/schema";
 import { hasServerConfiguration } from "@/lib/app-config";
 import { recordAudit } from "@/lib/audit";
 import { getAuth } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
   canGrantBackoffice,
-  canManageTargetAccess,
   getTeamAccess,
+  loadManageableTarget,
 } from "@/lib/team-access";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 const accessSchema = z
@@ -75,42 +75,15 @@ export async function PATCH(request: Request) {
         { status: 403 },
       );
 
-    const db = getDb();
-    const [target] = await db
-      .select({
-        id: user.id,
-        accountType: user.accountType,
-        canAccessClock: user.canAccessClock,
-        canAccessBackoffice: user.canAccessBackoffice,
-      })
-      .from(user)
-      .where(eq(user.id, parsed.data.userId))
-      .limit(1);
-
-    let sharesOutlet = access.isSuperAdmin;
-    if (target && !access.isSuperAdmin) {
-      const sharedOutlets = await db
-        .select({ outletId: outletMemberships.outletId })
-        .from(outletMemberships)
-        .where(
-          and(
-            eq(outletMemberships.userId, target.id),
-            eq(outletMemberships.isActive, true),
-            inArray(outletMemberships.outletId, access.outletIds),
-          ),
-        )
-        .limit(1);
-      sharesOutlet = sharedOutlets.length > 0;
-    }
-
-    if (
-      !target ||
-      !canManageTargetAccess(
-        { id: session.user.id, isSuperAdmin: access.isSuperAdmin },
-        target,
-        sharesOutlet,
-      )
-    )
+    const target = await loadManageableTarget(
+      {
+        id: session.user.id,
+        isSuperAdmin: access.isSuperAdmin,
+        outletIds: access.outletIds,
+      },
+      parsed.data.userId,
+    );
+    if (!target)
       return Response.json(
         { error: "You cannot change access for this team member." },
         { status: 403 },
@@ -123,6 +96,7 @@ export async function PATCH(request: Request) {
       return Response.json({ success: true });
     }
 
+    const db = getDb();
     await db.transaction(async (tx) => {
       await tx
         .update(user)
