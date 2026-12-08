@@ -3,6 +3,7 @@
 import { useConfirmDialog } from "@/app/_components/confirm-dialog";
 import { CloseIcon } from "@/app/_components/icons";
 import { ModalDialog } from "@/app/_components/modal-dialog";
+import { type EmploymentStatus, employmentToday } from "@/lib/employment-rules";
 import Image from "next/image";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -22,6 +23,10 @@ type TeamMember = {
   outletName: string;
   canReset: boolean;
   profilePhotoUrl: string | null;
+  employmentStatus: EmploymentStatus;
+  leaveEndsOn: string | null;
+  lastClockInAt: string | null;
+  clockInStale: boolean;
 };
 
 type TeamPerson = {
@@ -37,6 +42,10 @@ type TeamPerson = {
   canReset: boolean;
   pendingDevice: StaffDevice | undefined;
   activeDevices: StaffDevice[];
+  employmentStatus: EmploymentStatus;
+  leaveEndsOn: string | null;
+  lastClockInAt: string | null;
+  clockInStale: boolean;
 };
 
 type PendingRegistration = {
@@ -213,6 +222,124 @@ function TeamCardMenuButton({
   );
 }
 
+const employmentOptions: {
+  value: EmploymentStatus;
+  label: string;
+  help: string;
+}[] = [
+  {
+    value: "active",
+    label: "Active",
+    help: "Full access to clock and backoffice.",
+  },
+  {
+    value: "on_leave",
+    label: "On leave",
+    help: "Access is paused through the last day of leave, then returns automatically.",
+  },
+  {
+    value: "inactive",
+    label: "Inactive",
+    help: "Clock and backoffice access is removed. Records are kept and they can be reactivated.",
+  },
+];
+
+function TeamStatusNote({ person }: { person: TeamPerson }) {
+  if (person.employmentStatus === "inactive")
+    return <small className="team-status-note is-danger">Inactive</small>;
+  if (person.employmentStatus === "on_leave" && person.leaveEndsOn)
+    return (
+      <small className="team-status-note is-warning">
+        On leave until {formatExpiry(person.leaveEndsOn)}
+      </small>
+    );
+  if (person.clockInStale)
+    return (
+      <small className="team-status-note is-warning">
+        {person.lastClockInAt
+          ? `No clock-in since ${formatExpiry(person.lastClockInAt)}`
+          : "Never clocked in"}
+      </small>
+    );
+  return null;
+}
+
+function TeamEmploymentForm({
+  person,
+  busy,
+  onSave,
+}: {
+  person: TeamPerson;
+  busy: boolean;
+  onSave: (status: EmploymentStatus, leaveEndsOn: string | null) => void;
+}) {
+  const today = employmentToday();
+  const [status, setStatus] = useState<EmploymentStatus>(
+    person.employmentStatus,
+  );
+  const [leaveEndsOn, setLeaveEndsOn] = useState(
+    person.leaveEndsOn && person.leaveEndsOn >= today ? person.leaveEndsOn : "",
+  );
+  const unchanged =
+    status === person.employmentStatus &&
+    (status !== "on_leave" || leaveEndsOn === (person.leaveEndsOn ?? ""));
+  const missingDate = status === "on_leave" && !leaveEndsOn;
+  const helpText = employmentOptions.find(
+    (option) => option.value === status,
+  )?.help;
+
+  return (
+    <form
+      className="team-employment-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (unchanged || missingDate || busy) return;
+        onSave(status, status === "on_leave" ? leaveEndsOn : null);
+      }}
+    >
+      <span className="team-directory-label">Employment status</span>
+      <div
+        className="team-permission-options"
+        role="radiogroup"
+        aria-label="Employment status"
+      >
+        {employmentOptions.map((option) => (
+          <label key={option.value}>
+            <input
+              type="radio"
+              name="employment-status"
+              value={option.value}
+              checked={status === option.value}
+              onChange={() => setStatus(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      {status === "on_leave" && (
+        <label className="team-employment-date">
+          <span>Last day of leave</span>
+          <input
+            type="date"
+            min={today}
+            value={leaveEndsOn}
+            required
+            onChange={(event) => setLeaveEndsOn(event.target.value)}
+          />
+        </label>
+      )}
+      <p className="team-status-help">{helpText}</p>
+      <button
+        className="btn btn-primary btn-block"
+        type="submit"
+        disabled={busy || unchanged || missingDate}
+      >
+        {busy ? "Saving…" : "Save status"}
+      </button>
+    </form>
+  );
+}
+
 function deviceStatusLabel(person: TeamPerson) {
   if (!person.canAccessClock) return "Not required";
   const activeCount = person.activeDevices.length;
@@ -247,6 +374,7 @@ export default function TeamPage() {
   const [staffCodeBusy, setStaffCodeBusy] = useState(false);
   const [deviceActionId, setDeviceActionId] = useState("");
   const [permissionUserId, setPermissionUserId] = useState("");
+  const [employmentUserId, setEmploymentUserId] = useState("");
   const [activeTeamView, setActiveTeamView] = useState<TeamView>("people");
   const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
   const [peopleSearch, setPeopleSearch] = useState("");
@@ -406,6 +534,54 @@ export default function TeamPage() {
       setData(await loadTeamData(outletId));
     } finally {
       setPermissionUserId("");
+    }
+  }
+
+  async function handleEmploymentChange(
+    person: TeamPerson,
+    status: EmploymentStatus,
+    leaveEndsOn: string | null,
+  ) {
+    if (employmentUserId) return;
+    const isInactive = status === "inactive";
+    if (
+      !(await confirm({
+        title: isInactive
+          ? `Mark ${person.name} as inactive?`
+          : `Update status for ${person.name}?`,
+        description: isInactive
+          ? "They lose clock and backoffice access right away. Their history is kept, and you can reactivate them later."
+          : "Their access changes right away.",
+        confirmLabel: isInactive ? "Mark inactive" : "Save status",
+        tone: isInactive ? "danger" : "default",
+      }))
+    )
+      return;
+    setEmploymentUserId(person.userId);
+    setMessage("");
+    try {
+      const response = await fetch("/api/team/employment", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: person.userId,
+          status,
+          leaveEndsOn,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok)
+        throw new Error(body.error ?? "Could not update status.");
+      setData(await loadTeamData(outletId));
+      setOpenActionMenu(null);
+      setMessage(`Status updated for ${person.name}.`);
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not update status.",
+      );
+      setData(await loadTeamData(outletId));
+    } finally {
+      setEmploymentUserId("");
     }
   }
 
@@ -660,6 +836,10 @@ export default function TeamPage() {
         canReset: member.canReset,
         pendingDevice: devices.find((device) => device.status === "pending"),
         activeDevices: devices.filter((device) => device.status === "active"),
+        employmentStatus: member.employmentStatus,
+        leaveEndsOn: member.leaveEndsOn,
+        lastClockInAt: member.lastClockInAt,
+        clockInStale: member.clockInStale,
       });
     }
   }
@@ -679,16 +859,25 @@ export default function TeamPage() {
         ].some((value) => value.toLowerCase().includes(peopleSearchTerm));
       })
     : visiblePeople;
+  const activePeople = filteredPeople.filter(
+    (person) => person.employmentStatus === "active",
+  );
   const outletPeopleByName = new Map<string, TeamPerson[]>();
-  for (const person of filteredPeople) {
+  for (const person of activePeople) {
     if (person.canAccessBackoffice) continue;
     const outletName = person.assignments[0]?.outletName ?? "No outlet";
     const group = outletPeopleByName.get(outletName);
     if (group) group.push(person);
     else outletPeopleByName.set(outletName, [person]);
   }
-  const backofficePeople = filteredPeople.filter(
+  const backofficePeople = activePeople.filter(
     (person) => person.canAccessBackoffice,
+  );
+  const onLeavePeople = filteredPeople.filter(
+    (person) => person.employmentStatus === "on_leave",
+  );
+  const inactivePeople = filteredPeople.filter(
+    (person) => person.employmentStatus === "inactive",
   );
   const groupedPeople = [
     ...(backofficePeople.length
@@ -707,6 +896,12 @@ export default function TeamPage() {
         label: outletName,
         people,
       })),
+    ...(onLeavePeople.length
+      ? [{ key: "on-leave", label: "On leave", people: onLeavePeople }]
+      : []),
+    ...(inactivePeople.length
+      ? [{ key: "inactive", label: "Inactive", people: inactivePeople }]
+      : []),
   ];
   const resetPerson = visiblePeople.find(
     (person) => person.userId === resetUserId,
@@ -821,6 +1016,16 @@ export default function TeamPage() {
                 <CloseIcon />
               </button>
             </header>
+            {actionPerson?.canManageAccess && (
+              <TeamEmploymentForm
+                key={actionPerson.userId}
+                person={actionPerson}
+                busy={employmentUserId === actionPerson.userId}
+                onSave={(status, leaveEndsOn) =>
+                  void handleEmploymentChange(actionPerson, status, leaveEndsOn)
+                }
+              />
+            )}
             <div className="team-action-list">
               {actionPerson?.canReset && (
                 <button
@@ -1044,6 +1249,7 @@ export default function TeamPage() {
                         <div className="team-mobile-person-text">
                           <strong>{person.name}</strong>
                           <small>{person.email}</small>
+                          <TeamStatusNote person={person} />
                           <span>
                             {person.assignments
                               .map((assignment) => assignment.outletName)
@@ -1145,6 +1351,7 @@ export default function TeamPage() {
                       <div className="team-directory-person-text">
                         <strong>{person.name}</strong>
                         <small>{person.email}</small>
+                        <TeamStatusNote person={person} />
                         <span>Staff code: {person.staffCode ?? "Not set"}</span>
                       </div>
                     </div>

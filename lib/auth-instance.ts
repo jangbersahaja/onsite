@@ -1,4 +1,5 @@
 import { session, user } from "@/db/schema";
+import { hasEmploymentAccess } from "@/lib/employment-rules";
 import { getDb } from "@/lib/db-client";
 import { hashOneTimeToken } from "@/lib/one-time-token";
 import { and, eq, gt, isNull } from "drizzle-orm";
@@ -35,6 +36,8 @@ export async function getSession(headers: Headers) {
       accountType: user.accountType,
       canAccessClock: user.canAccessClock,
       canAccessBackoffice: user.canAccessBackoffice,
+      employmentStatus: user.employmentStatus,
+      leaveEndsOn: user.leaveEndsOn,
       locale: user.locale,
     })
     .from(session)
@@ -48,7 +51,8 @@ export async function getSession(headers: Headers) {
     )
     .limit(1);
 
-  if (!record) return null;
+  // Inactive or on-leave staff lose access on their next request, even with a live session.
+  if (!record || !hasEmploymentAccess(record)) return null;
   return {
     session: { id: record.id, expiresAt: record.expiresAt },
     user: {

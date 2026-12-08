@@ -2498,6 +2498,36 @@ h2 {
 .team-directory-group span {
   font-variant-numeric: tabular-nums;
 }
+.team-status-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.team-status-note.is-warning {
+  color: #9a5b00;
+}
+.team-status-note.is-danger {
+  color: #b42318;
+}
+.team-employment-form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.team-employment-date {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.team-status-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .team-directory-empty {
   margin: 0;
   border-bottom: 1px solid var(--line);

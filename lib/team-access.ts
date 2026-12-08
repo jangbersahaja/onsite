@@ -1,13 +1,53 @@
 import { outletMemberships, outlets, user } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { outletPhotoUrl } from "@/lib/outlet-photo";
-import { and, eq } from "drizzle-orm";
+import { canManageTargetAccess, type TeamActor } from "@/lib/team-access-rules";
+import { and, eq, inArray } from "drizzle-orm";
 
 export {
   canGrantBackoffice,
   canManageTargetAccess,
 } from "@/lib/team-access-rules";
 export type { TeamActor, TeamTarget } from "@/lib/team-access-rules";
+
+/** Loads a team member the actor may manage, or null when they may not manage them. */
+export async function loadManageableTarget(
+  actor: TeamActor & { outletIds: string[] },
+  userId: string,
+) {
+  const db = getDb();
+  const [target] = await db
+    .select({
+      id: user.id,
+      accountType: user.accountType,
+      canAccessClock: user.canAccessClock,
+      canAccessBackoffice: user.canAccessBackoffice,
+      employmentStatus: user.employmentStatus,
+      leaveEndsOn: user.leaveEndsOn,
+    })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  if (!target) return null;
+
+  let sharesOutlet = actor.isSuperAdmin;
+  if (!actor.isSuperAdmin) {
+    const sharedOutlets = await db
+      .select({ outletId: outletMemberships.outletId })
+      .from(outletMemberships)
+      .where(
+        and(
+          eq(outletMemberships.userId, target.id),
+          eq(outletMemberships.isActive, true),
+          inArray(outletMemberships.outletId, actor.outletIds),
+        ),
+      )
+      .limit(1);
+    sharesOutlet = sharedOutlets.length > 0;
+  }
+
+  return canManageTargetAccess(actor, target, sharesOutlet) ? target : null;
+}
 
 export async function getTeamAccess(userId: string) {
   const db = getDb();
