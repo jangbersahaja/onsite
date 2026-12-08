@@ -2483,6 +2483,21 @@ h2 {
 .team-mobile-list {
   display: none;
 }
+.team-directory-group {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  background: #f7f8fc;
+  padding: 10px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.team-directory-group span {
+  font-variant-numeric: tabular-nums;
+}
 .team-directory-empty {
   margin: 0;
   border-bottom: 1px solid var(--line);
@@ -7903,7 +7918,8 @@ small,
   .team-view-tab {
     min-height: 44px;
   }
-  .team-directory > .team-directory-row {
+  .team-directory > .team-directory-row,
+  .team-directory > .team-directory-group {
     display: none;
   }
   .team-directory > .team-mobile-list {
